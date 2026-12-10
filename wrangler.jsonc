@@ -1,0 +1,15 @@
+// Configuração do deploy no Cloudflare Workers (só arquivos estáticos).
+//
+// Mora aqui e não em flags do workflow: a wrangler-action@v3 não tem input
+// `args`, ignora o campo calada e roda `wrangler deploy` puro, que aborta com
+// "Missing entry-point".
+{
+  "name": "afiliado-shopee",
+  "compatibility_date": "2026-01-01",
+  "assets": {
+    "directory": "./dist",
+    // O router usa createWebHistory: abrir /produto/x direto ou dar F5 numa
+    // rota precisa devolver o index.html, senão o visitante vê 404.
+    "not_found_handling": "single-page-application"
+  }
+}
