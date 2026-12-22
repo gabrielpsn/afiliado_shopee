@@ -1,0 +1,68 @@
+name: Agente de marketing
+
+# Horário de Brasília (UTC−3):
+#   07h  rascunhar  expira rascunhos antigos, seleciona e manda para aprovação
+#   12h  publicar   lê as respostas e publica os aprovados
+#   19h  publicar
+# As respostas do Gabriel ficam no Telegram por até 24 horas; por isso o
+# `publicar` roda todo dia, duas vezes.
+on:
+  schedule:
+    - cron: '0 10 * * *'
+    - cron: '0 15 * * *'
+    - cron: '0 22 * * *'
+  workflow_dispatch:
+    inputs:
+      tarefa:
+        description: Tarefa
+        type: choice
+        options: [rascunhar, publicar]
+        default: publicar
+      simular:
+        description: Só simular (não envia nem grava)
+        type: boolean
+        default: false
+
+# Duas execuções ao mesmo tempo poderiam publicar a mesma oferta duas vezes.
+concurrency:
+  group: marketing
+  cancel-in-progress: false
+
+jobs:
+  agente:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      SHOPEE_APP_ID: ${{ secrets.SHOPEE_APP_ID }}
+      SHOPEE_APP_SECRET: ${{ secrets.SHOPEE_APP_SECRET }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CANAL_ID: ${{ secrets.TELEGRAM_CANAL_ID }}
+      TELEGRAM_DONO_ID: ${{ secrets.TELEGRAM_DONO_ID }}
+      # O script faz commit do histórico antes de confirmar leitura e antes de
+      # cada envio ao canal; essa ordem é o que impede post duplicado.
+      MARKETING_COMMIT: ${{ inputs.simular && '0' || '1' }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Escolher tarefa
+        id: tarefa
+        run: |
+          if [ -n "${{ inputs.tarefa }}" ]; then
+            echo "nome=${{ inputs.tarefa }}" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "0 10 * * *" ]; then
+            echo "nome=rascunhar" >> "$GITHUB_OUTPUT"
+          else
+            echo "nome=publicar" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Rodar
+        run: npm run marketing -- ${{ steps.tarefa.outputs.nome }} ${{ inputs.simular && '--simular' || '' }}

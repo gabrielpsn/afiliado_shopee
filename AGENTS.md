@@ -209,6 +209,29 @@ distribuição por categoria depois.
 - Todo link de afiliado leva `rel="sponsored nofollow"` (`REL_AFILIADO`).
 - `isValidAffiliateLink()` barra domínio que só contém "shopee".
 
+## Agente de marketing
+
+```bash
+npm run marketing -- rascunhar --simular   # ofertas do dia e todos os textos no terminal
+npm run marketing -- publicar --simular    # o que as respostas do Telegram fariam
+```
+
+`.github/workflows/marketing.yml` roda `rascunhar` às 7h e `publicar` às 12h e
+19h (Brasília). O único estado é `data/marketing/publicacoes.csv`, gravado só
+pelo agente, uma linha por oferta e canal.
+
+- **Nada vai ao canal sem `aprovar`** vindo da conversa privada com o bot
+  (`TELEGRAM_DONO_ID`). Mensagem de outra pessoa é descartada em
+  `mensagensDoDono()`: o bot é público e qualquer um pode escrever para ele.
+- **Ordem de gravação.** A decisão é commitada antes de confirmar a leitura ao
+  Telegram, e a oferta vai para `enviando`, com commit, antes do envio. Inverter
+  qualquer uma perde um "aprovar" ou duplica o post — sem erro.
+- **Preço é reconferido na Shopee antes de publicar** (R8). Se mudou ou a oferta
+  saiu, não publica e avisa; o texto aprovado diz um preço que não é mais o real.
+- **Link por canal vem de `generateShortLink`** com `subId` só de letras e
+  números (`tg20261222`). `_` ou `-` dão erro 11001; o sexto `subId` some calado.
+- O agente nunca escreve no catálogo.
+
 ## Conformidade
 
 Requisitos de aceite, não polimento:
