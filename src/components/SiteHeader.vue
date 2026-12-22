@@ -8,6 +8,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 
+import CanalTelegram from './CanalTelegram.vue'
 import { SITE } from '../data/site.js'
 import { getActiveProducts } from '../engine/catalog.js'
 import { contarNovidades } from '../engine/novidades.js'
@@ -51,6 +52,8 @@ function buscar() {
         <span aria-hidden="true">✨</span>
         <span>{{ novidades > 99 ? '99+' : novidades }}</span>
       </RouterLink>
+
+      <CanalTelegram compacto />
 
       <form class="ml-auto flex min-w-0 flex-1 items-center gap-2" role="search" @submit.prevent="buscar">
         <label class="sr-only" for="busca">Buscar produto</label>

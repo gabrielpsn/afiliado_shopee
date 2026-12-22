@@ -16,7 +16,11 @@ export const SITE = {
   // Sem canal de contato: o site não coleta dado pessoal (a Política de
   // Privacidade diz isso) e um e-mail de exemplo seria pior que nenhum.
 
-  redes: {},
+  // Canal onde o agente de marketing publica as ofertas aprovadas. Não é link
+  // de afiliado: não leva `sponsored` nem aviso de publicidade.
+  redes: {
+    telegram: 'https://t.me/achadinhos_jg',
+  },
 
   // Prazo em dias depois do qual o preço de referência é marcado como antigo.
   diasParaPrecoAntigo: 30,

@@ -5,12 +5,22 @@
 // de rastreamento e nenhum dado pessoal é coletado — então o texto diz
 // exatamente isso. Prometer o que o site não faz (ou esconder o que faz) é o
 // jeito mais rápido de perder a confiança de quem lê.
+import CanalTelegram from './CanalTelegram.vue'
 import { SITE } from '../data/site.js'
 </script>
 
 <template>
   <footer class="mt-12 border-t border-slate-800 bg-slate-950">
     <div class="mx-auto max-w-5xl space-y-6 px-4 py-10">
+      <section v-if="SITE.redes?.telegram">
+        <h2 class="text-sm font-bold uppercase tracking-wide text-slate-300">
+          Ofertas no Telegram
+        </h2>
+        <div class="mt-2 max-w-md">
+          <CanalTelegram />
+        </div>
+      </section>
+
       <section>
         <h2 class="text-sm font-bold uppercase tracking-wide text-slate-300">
           Aviso de afiliado

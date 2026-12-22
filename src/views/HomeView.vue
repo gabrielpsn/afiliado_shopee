@@ -8,6 +8,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import CanalTelegram from '../components/CanalTelegram.vue'
 import CategoryNav from '../components/CategoryNav.vue'
 import ProductGrid from '../components/ProductGrid.vue'
 import { SITE } from '../data/site.js'
@@ -54,6 +55,10 @@ function mudarOrdem(evento) {
           {{ SITE.nome }}
         </h1>
         <p class="mt-1 text-sm text-slate-400">{{ SITE.tagline }}</p>
+        <!-- No desktop o convite está no header; no celular não cabe lá. -->
+        <div class="mt-4 sm:hidden">
+          <CanalTelegram />
+        </div>
       </section>
 
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
