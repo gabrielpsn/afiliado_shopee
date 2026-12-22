@@ -264,3 +264,87 @@ export function ofertaParaLinhaLote(oferta) {
     },
   }
 }
+
+// --- Link rastreado por canal (R4) -----------------------------------------
+//
+// `generateShortLink` devolve um `s.shopee.com.br` novo com os `subIds` dentro
+// da atribuição. É o único jeito de separar a venda por canal: colar
+// `?sub_id=` no link do catálogo quebraria a comissão em silêncio (AGENTS.md).
+//
+// Conferido na API real em 22/12/2026:
+//   - `subIds` só aceita letra e número; `_` e `-` devolvem erro 11001.
+//   - Com 6 `subIds` a API devolve o mesmo link que com 5: o sexto some sem
+//     erro. O limite é validado aqui para não perder dado calado.
+//   - `longLink` traz `/product/<loja>/<item>`, o que permite conferir que o
+//     link abre o produto certo sem clicar nele.
+
+export const MAX_SUBIDS = 5
+const SUBID_VALIDO = /^[A-Za-z0-9]{1,50}$/
+
+/** `tg` + 2026-12-22 → `tg20261222`. Canal e data, o mínimo para o resumo por canal. */
+export function subIdDoCanal(prefixo, dataIso) {
+  const data = String(dataIso ?? '')
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw new Error(`data inválida para subId: "${data}"`)
+  const subId = `${prefixo}${data.replace(/-/g, '')}`
+  if (!SUBID_VALIDO.test(subId)) throw new Error(`subId inválido: "${subId}" (só letra e número)`)
+  return subId
+}
+
+/**
+ * `{ shopId, itemId }` de uma URL de produto da Shopee. Aceita os três formatos
+ * que aparecem: `/product/<loja>/<item>`, o antigo `/<nome-da-loja>/<loja>/<item>`
+ * (um produto do catálogo ainda tem esse) e o `/universal-link/product/…` do
+ * `longLink`.
+ */
+export function idsDoProduto(url) {
+  let parsed
+  try {
+    parsed = new URL(String(url ?? ''))
+  } catch {
+    return null
+  }
+  if (parsed.hostname !== 'shopee.com.br') return null
+  const m = parsed.pathname.match(/^\/(?:universal-link\/)?[^/]+\/(\d+)\/(\d+)\/?$/)
+  return m ? { shopId: m[1], itemId: m[2] } : null
+}
+
+/** URL pública no formato `/product/<loja>/<item>`, montada só com os dois ids. */
+export function urlDeOrigem(url) {
+  const ids = idsDoProduto(url)
+  return ids ? `https://shopee.com.br/product/${ids.shopId}/${ids.itemId}` : null
+}
+
+/**
+ * Corpo da mutation. A origem é a URL pública do produto, nunca o link de
+ * afiliado do catálogo: encurtar um link curto aninharia duas atribuições.
+ */
+export function corpoShortLink(originUrl, subIds = []) {
+  if (originUrl !== urlDeOrigem(originUrl)) {
+    throw new Error(`originUrl precisa ser https://shopee.com.br/product/<loja>/<item>: "${originUrl}"`)
+  }
+  if (!Array.isArray(subIds) || subIds.length > MAX_SUBIDS) throw new Error(`no máximo ${MAX_SUBIDS} subIds`)
+  for (const s of subIds) if (!SUBID_VALIDO.test(String(s))) throw new Error(`subId inválido: "${s}" (só letra e número)`)
+
+  const input = `originUrl: ${literal(originUrl)}, subIds: [${subIds.map(literal).join(', ')}]`
+  return JSON.stringify({ query: `mutation { generateShortLink(input: { ${input} }) { shortLink longLink } }` })
+}
+
+/**
+ * Lê a resposta e confere o destino.
+ *
+ * Devolve `{ link }` ou `{ erro }`. O `longLink` precisa apontar para o mesmo
+ * item pedido; link que abre outro produto levaria o visitante a comprar o Y
+ * achando que é o X, que é exatamente o que o catálogo proíbe.
+ */
+export function extrairShortLink(resposta, itemIdEsperado) {
+  const bloco = resposta?.data?.generateShortLink
+  const link = String(bloco?.shortLink ?? '').trim()
+  if (!/^https:\/\/s\.shopee\.com\.br\/[A-Za-z0-9]+$/.test(link)) return { erro: `shortLink fora do formato ("${link}")` }
+
+  const destino = idsDoProduto(String(bloco?.longLink ?? '').split(/[?#]/)[0])
+  if (!destino) return { erro: 'longLink sem o produto' }
+  if (destino.itemId !== String(itemIdEsperado)) {
+    return { erro: `link abre o item ${destino.itemId}, não o ${itemIdEsperado}` }
+  }
+  return { link }
+}
