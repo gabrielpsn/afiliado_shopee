@@ -348,3 +348,35 @@ export function extrairShortLink(resposta, itemIdEsperado) {
   }
   return { link }
 }
+
+// --- Relatório de conversão (R11) -------------------------------------------
+//
+// Conferido na API real em 22/12/2026:
+//   - `conversionReport` não tem campo de subId: ele volta em `utmContent`.
+//     A documentação descreve os subIds juntados por `-` — por isso `-` é
+//     proibido dentro de um subId. Sem venda no período, o formato exato não
+//     pôde ser visto; quem lê (`canalDoUtm`) procura o subId em qualquer pedaço.
+//   - Período maior que 90 dias devolve erro 11001.
+//   - Paginação por `scrollId`, até 500 por página.
+
+export const LIMITE_RELATORIO = 500
+
+const CAMPOS_CONVERSAO =
+  'conversionId purchaseTime conversionStatus netCommission totalCommission utmContent orders { orderId orderStatus items { qty } }'
+
+/** Corpo de uma página do relatório, por data de compra (segundos Unix). */
+export function corpoConversoes({ inicio, fim, scrollId = null }) {
+  if (!Number.isInteger(inicio) || !Number.isInteger(fim) || fim <= inicio) throw new Error('período inválido')
+  if (fim - inicio > 90 * 86400) throw new Error('período maior que 90 dias: a API devolve 11001')
+  const args = [`purchaseTimeStart: ${inicio}`, `purchaseTimeEnd: ${fim}`, `limit: ${LIMITE_RELATORIO}`]
+  if (scrollId) args.push(`scrollId: ${literal(scrollId)}`)
+  return JSON.stringify({ query: `{ conversionReport(${args.join(', ')}) { nodes { ${CAMPOS_CONVERSAO} } pageInfo { hasNextPage scrollId } } }` })
+}
+
+/** `{ conversoes, scrollId }`; `scrollId` nulo quando não há próxima página. */
+export function extrairConversoes(resposta) {
+  const bloco = resposta?.data?.conversionReport
+  const conversoes = Array.isArray(bloco?.nodes) ? bloco.nodes.filter(Boolean) : []
+  const scrollId = bloco?.pageInfo?.hasNextPage ? bloco.pageInfo.scrollId || null : null
+  return { conversoes, scrollId }
+}

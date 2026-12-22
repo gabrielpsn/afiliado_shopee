@@ -2,6 +2,7 @@
 //
 //   npm run marketing -- rascunhar              # 7h: expira, seleciona, manda rascunhos ao Gabriel
 //   npm run marketing -- publicar               # 12h e 19h: lê as respostas e publica os aprovados
+//   npm run marketing -- resumo                 # segunda 10h: vendas e comissão da semana, por canal
 //   npm run marketing -- rascunhar --simular    # tudo no terminal; não envia nem grava nada (R12)
 //   npm run marketing -- publicar --simular
 //   npm run marketing -- rascunhar --simular --data 2027-01-05
@@ -38,7 +39,10 @@ import {
   corpoOfertaPorItem,
   extrairOfertas,
   precoDaOferta,
+  corpoConversoes,
+  extrairConversoes,
 } from '../src/engine/shopee-api.js'
+import { semanaAnterior, resumirPorCanal, textoResumo, publicadasNoPeriodo } from '../src/engine/resumo.js'
 import {
   COLUNAS_HISTORICO,
   expirarRascunhos,
@@ -413,6 +417,51 @@ export async function executarPublicar(ctx) {
   return { historico, publicados, avisos }
 }
 
+// --- resumo -----------------------------------------------------------------
+
+/** Teto de páginas do relatório: 50 × 500 conversões numa semana é folga de sobra. */
+const PAGINAS_RELATORIO = 50
+
+/**
+ * Todas as conversões do período. Devolve `null` se a API falhar no meio:
+ * resumo com metade das vendas mentiria para baixo sem avisar.
+ */
+export async function buscarConversoes(periodo, { consultar }) {
+  const todas = []
+  let scrollId = null
+  for (let pagina = 0; pagina < PAGINAS_RELATORIO; pagina++) {
+    const r = await consultar(corpoConversoes({ inicio: periodo.inicio, fim: periodo.fim, scrollId }))
+    if (r.tipo !== 'ok') return null
+    const lido = extrairConversoes(r.corpo)
+    todas.push(...lido.conversoes)
+    scrollId = lido.scrollId
+    if (!scrollId) return todas
+  }
+  return null
+}
+
+/**
+ * R11. Manda ao Gabriel vendas e comissão da semana anterior, por canal.
+ *
+ * O log diz só se o resumo foi enviado: valor de venda e comissão nunca vai para
+ * o log do Actions, que é público como o repositório.
+ *
+ * `ctx`: { data, historico, consultar, telegram, donoId, log }
+ */
+export async function executarResumo(ctx) {
+  const periodo = semanaAnterior(ctx.data)
+  const conversoes = await buscarConversoes(periodo, { consultar: ctx.consultar })
+  if (!conversoes) {
+    await ctx.telegram.texto(ctx.donoId, `Não consegui ler o relatório de ${periodo.de} a ${periodo.ate} na Shopee. Tento de novo na próxima segunda; o painel de afiliado tem os mesmos números.`)
+    ctx.log('resumo: relatório indisponível; aviso enviado')
+    return { enviado: false }
+  }
+  const texto = textoResumo(periodo, resumirPorCanal(conversoes), { publicadas: publicadasNoPeriodo(ctx.historico, periodo) })
+  await ctx.telegram.texto(ctx.donoId, texto)
+  ctx.log(`resumo de ${periodo.de} a ${periodo.ate} enviado`)
+  return { enviado: true, texto }
+}
+
 // --- entrada ----------------------------------------------------------------
 
 async function gravarHistorico(historico) {
@@ -547,8 +596,9 @@ export async function main(argv = process.argv.slice(2)) {
     console.error(opcoes.erro)
     return 1
   }
-  if (opcoes.tarefa === 'resumo') {
-    console.error('"resumo" ainda não existe: entra na etapa 4.')
+  if (opcoes.tarefa === 'resumo' && opcoes.simular && process.env.GITHUB_ACTIONS === 'true') {
+    // O simulado imprime o resumo no terminal; no Actions, o terminal é o log público.
+    console.error('resumo --simular não roda no Actions: mostraria vendas e comissão no log público.')
     return 1
   }
 
@@ -565,6 +615,7 @@ export async function main(argv = process.argv.slice(2)) {
     }
 
     if (opcoes.tarefa === 'rascunhar') await executarRascunhar(ctx)
+    else if (opcoes.tarefa === 'resumo') await executarResumo(ctx)
     else await executarPublicar(ctx)
     if (opcoes.simular) console.log('\n--simular: nada enviado, nada gravado, leitura não confirmada.')
     return 0

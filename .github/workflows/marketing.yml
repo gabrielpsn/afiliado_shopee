@@ -4,6 +4,8 @@ name: Agente de marketing
 #   07h  rascunhar  expira rascunhos antigos, seleciona e manda para aprovação
 #   12h  publicar   lê as respostas e publica os aprovados
 #   19h  publicar
+#   seg 10h  resumo  vendas e comissão da semana anterior, por canal (só no
+#                    privado do Gabriel; nunca no log, que é público)
 # As respostas do Gabriel ficam no Telegram por até 24 horas; por isso o
 # `publicar` roda todo dia, duas vezes.
 on:
@@ -11,12 +13,13 @@ on:
     - cron: '0 10 * * *'
     - cron: '0 15 * * *'
     - cron: '0 22 * * *'
+    - cron: '0 13 * * 1'
   workflow_dispatch:
     inputs:
       tarefa:
         description: Tarefa
         type: choice
-        options: [rascunhar, publicar]
+        options: [rascunhar, publicar, resumo]
         default: publicar
       simular:
         description: Só simular (não envia nem grava)
@@ -60,6 +63,8 @@ jobs:
             echo "nome=${{ inputs.tarefa }}" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event.schedule }}" = "0 10 * * *" ]; then
             echo "nome=rascunhar" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event.schedule }}" = "0 13 * * 1" ]; then
+            echo "nome=resumo" >> "$GITHUB_OUTPUT"
           else
             echo "nome=publicar" >> "$GITHUB_OUTPUT"
           fi

@@ -231,6 +231,11 @@ pelo agente, uma linha por oferta e canal.
 - **Link por canal vem de `generateShortLink`** com `subId` só de letras e
   números (`tg20261222`). `_` ou `-` dão erro 11001; o sexto `subId` some calado.
 - O agente nunca escreve no catálogo.
+- **Resumo semanal (segunda 10h)** lê `conversionReport` pela data de compra e
+  separa por canal pelo `utmContent`, onde a Shopee devolve os subIds. Valores
+  de venda e comissão vão **só** na mensagem privada: o log do Actions é público
+  como o repositório, e por isso `resumo --simular` se recusa a rodar lá.
+  Período acima de 90 dias dá erro 11001.
 
 ## Conformidade
 
