@@ -19,7 +19,8 @@
     "feed:gerar": "node scripts/gerar-feed.js",
     "validate:catalog": "node scripts/check-links.js",
     "verify": "npm run test && npm run validate:catalog && npm run feed:gerar && npm run build",
-    "catalog:import": "node scripts/importar-batch.js"
+    "catalog:import": "node scripts/importar-batch.js",
+    "marketing": "node --env-file-if-exists=.env scripts/marketing.js"
   },
   "dependencies": {
     "vue": "^3.5.42",
