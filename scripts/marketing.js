@@ -3,9 +3,15 @@
 //   npm run marketing -- rascunhar --simular                 # ofertas de hoje no terminal
 //   npm run marketing -- rascunhar --simular --data 2027-01-05
 //
-// Etapa 1 da spec: só existe o modo de teste. `--simular` mostra tudo no
-// terminal e não envia nem grava nada (R12). Aprovação, publicação e resumo
-// entram nas etapas 3 e 4, junto com o Telegram.
+// Só existe o modo de teste. `--simular` mostra tudo no terminal e não envia
+// nem grava nada (R12). Aprovação, publicação e resumo entram nas etapas 3 e 4,
+// junto com o Telegram.
+//
+// Cada canal ganha o próprio link, com `subId` (`tg20261222`), pela mutation
+// `generateShortLink` (R4). Gerar o link não publica nada: só cria um
+// `s.shopee.com.br` na conta de afiliado. Sem SHOPEE_APP_ID/SECRET, o modo de
+// teste cai no link do catálogo e avisa — o resumo por canal não funcionaria
+// com ele, então as etapas seguintes não terão esse recuo.
 //
 // O agente nunca escreve em `data/produtos.csv` nem em `src/data/products.js`:
 // lê o catálogo gerado, as comissões de `data/precos-shopee.csv` e, se existir,
@@ -19,9 +25,11 @@ import { parseCsv } from './from-csv.js'
 import { getActiveProducts, getCategoria } from '../src/engine/catalog.js'
 import { prepararCandidatos, selecionarDoDia } from '../src/engine/selecao.js'
 import { montarAnuncios, roteiroTexto } from '../src/engine/anuncio.js'
-import { buildAffiliateLink } from '../src/engine/links.js'
+import { buildAffiliateLink, isValidAffiliateLink } from '../src/engine/links.js'
 import { formatNumero } from '../src/engine/format.js'
-import { MARKETING } from '../src/data/marketing.js'
+import { subIdDoCanal, urlDeOrigem, corpoShortLink, extrairShortLink } from '../src/engine/shopee-api.js'
+import { consultarApi, CredencialInvalida } from './shopee-cliente.js'
+import { MARKETING, CANAIS } from '../src/data/marketing.js'
 
 const RAIZ = dirname(dirname(fileURLToPath(import.meta.url)))
 const CSV_PRECOS = join(RAIZ, 'data/precos-shopee.csv')
@@ -70,12 +78,43 @@ function titulo(texto) {
   return `\n── ${texto} ${'─'.repeat(Math.max(0, 66 - texto.length))}`
 }
 
-function imprimirOferta(numero, c) {
+/**
+ * Um link rastreado por canal (R4). Devolve `{ links, subIds }` ou `{ erro }`.
+ *
+ * `consultar` é injetável para o teste rodar sem rede. Falha em qualquer canal
+ * descarta a oferta inteira: anunciar com dois canais rastreados e um não
+ * deixaria o resumo semanal mentindo sobre o terceiro.
+ */
+export async function gerarLinks(produto, data, { consultar }) {
+  const origem = urlDeOrigem(produto.urlPublica)
+  if (!origem) return { erro: `urlPublica fora do formato: "${produto.urlPublica}"` }
+
+  const links = {}
+  const subIds = {}
+  for (const canal of CANAIS) {
+    const subId = subIdDoCanal(canal.prefixoSubId, data)
+    const r = await consultar(corpoShortLink(origem, [subId]))
+    if (r.tipo !== 'ok') return { erro: `${canal.nome}: API respondeu ${r.tipo}${r.codigo ? ` ${r.codigo}` : ''}` }
+
+    const { link, erro } = extrairShortLink(r.corpo, produto.itemId)
+    if (erro) return { erro: `${canal.nome}: ${erro}` }
+    if (!isValidAffiliateLink(link).valido) return { erro: `${canal.nome}: link reprovado (${link})` }
+
+    links[canal.id] = link
+    subIds[canal.id] = subId
+  }
+  return { links, subIds }
+}
+
+/** Link do catálogo nos três canais, só para o modo de teste sem credencial. */
+function linksDoCatalogo(produto) {
+  const link = buildAffiliateLink(produto)
+  return Object.fromEntries(CANAIS.map((c) => [c.id, link]))
+}
+
+function imprimirOferta(numero, c, { links, subIds }) {
   const p = c.produto
-  // Até a etapa 2 os três canais usam o link do catálogo; o subId por canal
-  // vem da mutation `generateShortLink`.
-  const link = buildAffiliateLink(p)
-  const anuncios = montarAnuncios(p, { telegram: link, whatsapp: link, pinterest: link })
+  const anuncios = montarAnuncios(p, links)
   const categoria = getCategoria(p.categoria)?.nome ?? p.categoria
 
   console.log(`\n${'═'.repeat(70)}`)
@@ -83,6 +122,11 @@ function imprimirOferta(numero, c) {
   console.log(`  ${p.nome}`)
   console.log(`  itemId ${p.itemId} · comissão ${formatNumero(c.comissaoPct, 0)}% ≈ ${moeda(c.comissaoReais)} por venda · pontuação ${formatNumero(c.pontos, 2)}`)
   console.log(`  foto: ${p.imagens[0]}`)
+  if (subIds) {
+    console.log(`  links: ${CANAIS.map((canal) => `${canal.nome} ${subIds[canal.id]} ${links[canal.id]}`).join('\n         ')}`)
+  } else {
+    console.log('  links: do catálogo, SEM subId (falta SHOPEE_APP_ID/SHOPEE_APP_SECRET)')
+  }
 
   console.log(titulo('Telegram'))
   console.log(anuncios.telegram)
@@ -122,11 +166,25 @@ async function rascunhar(opcoes) {
     return 0
   }
 
-  escolhidos.forEach((c, i) => imprimirOferta(i + 1, c))
+  const appId = process.env.SHOPEE_APP_ID
+  const segredo = process.env.SHOPEE_APP_SECRET
+  const consultar = appId && segredo ? (payload) => consultarApi({ appId, segredo, payload }) : null
+  if (!consultar) console.log('\nAVISO: sem credencial da Shopee, os links saem do catálogo, sem subId por canal.')
 
-  const total = escolhidos.reduce((s, c) => s + c.comissaoReais, 0)
+  const prontos = []
+  for (const c of escolhidos) {
+    const r = consultar ? await gerarLinks(c.produto, data, { consultar }) : { links: linksDoCatalogo(c.produto) }
+    if (r.erro) {
+      console.log(`\nFORA — ${c.produto.nome}\n  link rastreado falhou: ${r.erro}`)
+      continue
+    }
+    prontos.push(c)
+    imprimirOferta(prontos.length, c, r)
+  }
+
+  const total = prontos.reduce((s, c) => s + c.comissaoReais, 0)
   console.log(`\n${'═'.repeat(70)}`)
-  console.log(`${escolhidos.length} oferta(s) · comissão estimada se cada uma vender 1: ${moeda(total)}`)
+  console.log(`${prontos.length} oferta(s) · comissão estimada se cada uma vender 1: ${moeda(total)}`)
   console.log('--simular: nada enviado, nada gravado.')
   return 0
 }
@@ -147,7 +205,15 @@ export async function main(argv = process.argv.slice(2)) {
     console.error('Nesta etapa só existe o modo de teste: use `rascunhar --simular`.')
     return 1
   }
-  return rascunhar(opcoes)
+  try {
+    return await rascunhar(opcoes)
+  } catch (erro) {
+    if (erro instanceof CredencialInvalida) {
+      console.error(`\nAbortado: ${erro.message}`)
+      return 1
+    }
+    throw erro
+  }
 }
 
 if (process.argv[1] && process.argv[1].endsWith('marketing.js')) {
