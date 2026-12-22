@@ -28,11 +28,15 @@ const produto = (extra = {}) => ({
   ...extra,
 })
 
+// Dia da seleção: 15 dias depois do `atualizadoEm` padrão.
+const HOJE = '2026-12-22'
+const DIA = { data: HOJE }
+
 const conferencia = (extra = {}) => ({ itemId: '1', comissaoPct: '10', situacao: 'ok', ...extra })
 
 describe('motivoExclusao (R1)', () => {
   it('aceita produto que cumpre todas as regras', () => {
-    expect(motivoExclusao(produto(), conferencia())).toBeNull()
+    expect(motivoExclusao(produto(), conferencia(), DIA)).toBeNull()
   })
 
   it.each([
@@ -48,15 +52,25 @@ describe('motivoExclusao (R1)', () => {
     ['comissão abaixo de 8%', {}, { comissaoPct: '7' }, 'comissão % baixa'],
     ['menos de R$ 5 por venda', { preco: 40 }, { comissaoPct: '10' }, 'comissão R$ baixa'],
   ])('recusa %s', (_, p, c, motivo) => {
-    expect(motivoExclusao(produto(p), conferencia(c))).toBe(motivo)
+    expect(motivoExclusao(produto(p), conferencia(c), DIA)).toBe(motivo)
   })
 
   it('recusa produto sem conferência de comissão', () => {
-    expect(motivoExclusao(produto(), undefined)).toBe('sem comissão conferida')
+    expect(motivoExclusao(produto(), undefined, DIA)).toBe('sem comissão conferida')
   })
 
   it('aceita exatamente nos limites: 8% e R$ 5,00', () => {
-    expect(motivoExclusao(produto({ preco: 62.5 }), conferencia({ comissaoPct: '8' }))).toBeNull()
+    expect(motivoExclusao(produto({ preco: 62.5 }), conferencia({ comissaoPct: '8' }), DIA)).toBeNull()
+  })
+
+  it('recusa preço conferido há mais de 30 dias e aceita no 30º', () => {
+    expect(motivoExclusao(produto({ atualizadoEm: '2026-11-22' }), conferencia(), DIA)).toBeNull()
+    expect(motivoExclusao(produto({ atualizadoEm: '2026-11-21' }), conferencia(), DIA)).toBe('preço velho')
+  })
+
+  it('exige a data da seleção, para o corte de preço velho não passar calado', () => {
+    expect(() => motivoExclusao(produto(), conferencia())).toThrow(/AAAA-MM-DD/)
+    expect(() => motivoExclusao(produto(), conferencia(), { data: '22/12/2026' })).toThrow(/AAAA-MM-DD/)
   })
 })
 
@@ -85,13 +99,13 @@ describe('prepararCandidatos', () => {
   const conf = new Map(['1', '2', '3', '9'].map((id) => [id, conferencia({ itemId: id })]))
 
   it('mesma entrada, em qualquer ordem, gera sempre a mesma ordem', () => {
-    const ordem = (l) => prepararCandidatos(l, conf).candidatos.map((c) => c.produto.itemId)
+    const ordem = (l) => prepararCandidatos(l, conf, DIA).candidatos.map((c) => c.produto.itemId)
     expect(ordem(lista)).toEqual(['1', '2', '3'])
     expect(ordem([...lista].reverse())).toEqual(['1', '2', '3'])
   })
 
   it('conta os excluídos por motivo', () => {
-    expect(prepararCandidatos(lista, conf).excluidos).toEqual({ 'categoria excluída': 1 })
+    expect(prepararCandidatos(lista, conf, DIA).excluidos).toEqual({ 'categoria excluída': 1 })
   })
 })
 
@@ -121,7 +135,7 @@ describe('selecionarDoDia (R3)', () => {
     produto({ itemId: String(1000 + i), preco: 60 + i, categoria: categorias[i % categorias.length] })
   )
   const conf = new Map(catalogo.map((p) => [p.itemId, conferencia({ itemId: p.itemId })]))
-  const { candidatos } = prepararCandidatos(catalogo, conf)
+  const { candidatos } = prepararCandidatos(catalogo, conf, DIA)
 
   it('escolhe 3, no máximo 1 por categoria', () => {
     const dia = selecionarDoDia(candidatos, { data: '2027-01-01' })
