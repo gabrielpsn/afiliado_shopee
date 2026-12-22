@@ -11,6 +11,13 @@ export const MARKETING = {
   /** R1: comissão mínima por venda, em reais, sobre o preço do catálogo. */
   comissaoReaisMin: 5,
 
+  /**
+   * Preço conferido há mais que isto fica fora da seleção. A R8 reconfere
+   * antes de publicar, mas um rascunho com preço velho faz o Gabriel aprovar
+   * um texto que vai ser descartado. Mesmo limite do `isPriceStale()` do site.
+   */
+  precoMaxDias: 30,
+
   /** R3: ofertas escolhidas por dia. */
   ofertasPorDia: 3,
 

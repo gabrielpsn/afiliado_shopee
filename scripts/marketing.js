@@ -107,12 +107,12 @@ async function rascunhar(opcoes) {
   )
   const historico = await lerCsvOuVazio(CSV_HISTORICO)
 
-  const { candidatos, excluidos } = prepararCandidatos(produtos, conferencias)
+  const { candidatos, excluidos } = prepararCandidatos(produtos, conferencias, { data })
   const escolhidos = selecionarDoDia(candidatos, { historico, data })
 
   console.log(`Ofertas de ${data} — modo de teste, nada é enviado nem gravado.\n`)
   console.log(`catálogo ativo: ${produtos.length}`)
-  console.log(`elegíveis:      ${candidatos.length} (comissão ≥ ${MARKETING.comissaoPctMin}% e ≥ ${moeda(MARKETING.comissaoReaisMin)})`)
+  console.log(`elegíveis:      ${candidatos.length} (comissão ≥ ${MARKETING.comissaoPctMin}% e ≥ ${moeda(MARKETING.comissaoReaisMin)}, preço de até ${MARKETING.precoMaxDias} dias)`)
   const motivos = Object.entries(excluidos).sort((a, b) => b[1] - a[1])
   for (const [motivo, total] of motivos) console.log(`  fora — ${motivo}: ${total}`)
   console.log(`histórico:      ${historico.length} linha(s)`)

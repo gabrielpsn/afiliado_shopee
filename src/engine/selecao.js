@@ -31,13 +31,20 @@ export function comissaoEmReais(preco, comissaoPct) {
  * `conferencia` é a linha de `data/precos-shopee.csv` do item. Produto sem
  * ela não tem comissão conferida e fica de fora: a pontuação depende dela, e
  * deduzir a comissão seria anunciar às cegas.
+ *
+ * `data` é o dia da seleção (AAAA-MM-DD) e liga o corte de preço velho.
  */
-export function motivoExclusao(produto, conferencia, config = MARKETING) {
+export function motivoExclusao(produto, conferencia, { data, config = MARKETING } = {}) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data ?? ''))) {
+    // Sem data o corte de preço velho não teria referência e passaria calado.
+    throw new Error('a seleção precisa da data do dia (AAAA-MM-DD)')
+  }
   if (!produto?.ativo || produto.pendente) return 'inativo ou pendente'
   if (produto.semFoto || !produto.imagens?.[0]) return 'sem foto'
   if (config.categoriasExcluidas.includes(produto.categoria)) return 'categoria excluída'
   // O anúncio sempre leva a data da conferência; sem ela não há anúncio.
   if (!produto.atualizadoEm) return 'sem data de conferência'
+  if (diasEntre(produto.atualizadoEm, data) > config.precoMaxDias) return 'preço velho'
   if (!Number.isFinite(produto.preco) || produto.preco <= 0) return 'sem preço'
   if (!conferencia) return 'sem comissão conferida'
   if (String(conferencia.situacao ?? '').trim() !== 'ok') return 'fora da oferta'
@@ -72,19 +79,20 @@ function compararCandidatos(a, b) {
 }
 
 /**
- * Aplica R1 e R2 ao catálogo.
+ * Aplica R1 e R2 ao catálogo na data da seleção.
  *
  * `conferencias` é um `Map` itemId → linha de preço. Devolve os candidatos já
  * ordenados e a contagem de excluídos por motivo, para o terminal mostrar por
  * que o funil ficou do tamanho que ficou.
  */
-export function prepararCandidatos(produtos, conferencias, config = MARKETING) {
+export function prepararCandidatos(produtos, conferencias, { data, config = MARKETING } = {}) {
+
   const candidatos = []
   const excluidos = {}
 
   for (const produto of produtos) {
     const conferencia = conferencias.get(String(produto.itemId ?? ''))
-    const motivo = motivoExclusao(produto, conferencia, config)
+    const motivo = motivoExclusao(produto, conferencia, { data, config })
     if (motivo) {
       excluidos[motivo] = (excluidos[motivo] ?? 0) + 1
       continue

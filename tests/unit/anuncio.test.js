@@ -8,6 +8,7 @@ import {
   textoWhatsapp,
   pinPinterest,
   roteiroVideo,
+  vendasFaladas,
   montarAnuncios,
 } from '../../src/engine/anuncio.js'
 import { lerArgumentos, hojeEmBrasilia } from '../../scripts/marketing.js'
@@ -41,6 +42,24 @@ describe('nomeCurto', () => {
     expect(nomeCurto('Impressora HP 2975, Bivolt, Wifi', 22)).toBe('Impressora HP 2975')
   })
 
+  it('nome longo é cortado no separador antes da lista de especificações', () => {
+    const nome = 'MÁQUINA DE GELO TURBO ONISTEK ZB02 – 12 KG/DIA | 1,3 L | GELO EM ATÉ 6 MINUTOS | 110v PRETO CUBOS'
+    expect(nomeCurto(nome, 60)).toBe('MÁQUINA DE GELO TURBO ONISTEK ZB02')
+  })
+
+  it('nome que cabe fica inteiro, mesmo com separador', () => {
+    expect(nomeCurto('Fone Bluetooth Wi-Fi - Preto', 60)).toBe('Fone Bluetooth Wi-Fi - Preto')
+  })
+
+  it('hífen e barra dentro da palavra não são separadores', () => {
+    expect(nomeCurto('Fone Wi-Fi 12 KG/DIA Bluetooth Sem Fio Com Microfone', 30)).toBe('Fone Wi-Fi 12 KG/DIA Bluetooth')
+  })
+
+  it('ignora separador com marca solta antes dele', () => {
+    const nome = 'HP | Impressora Multifuncional HP 2975, Bivolt, Wifi, Bluetooth, colorida'
+    expect(nomeCurto(nome, 60)).toBe('HP | Impressora Multifuncional HP 2975, Bivolt, Wifi')
+  })
+
   it('não parte a primeira palavra', () => {
     expect(nomeCurto('Supercalifragilistico Fone', 5)).toBe('Supercalifragilistico')
   })
@@ -54,6 +73,24 @@ describe('formatação', () => {
 
   it('data dd/mm/aaaa', () => {
     expect(dataTexto('2026-12-07')).toBe('07/12/2026')
+  })
+})
+
+describe('vendasFaladas', () => {
+  it.each([
+    ['1mil+', 'mais de mil vendidos'],
+    ['10mil+', 'mais de 10 mil vendidos'],
+    ['1mi+', 'mais de 1 milhão de vendidos'],
+    ['2mi+', 'mais de 2 milhões de vendidos'],
+    ['55', '55 vendidos'],
+    ['1', '1 vendido'],
+    ['', ''],
+  ])('%s → %s', (entrada, saida) => {
+    expect(vendasFaladas(entrada)).toBe(saida)
+  })
+
+  it('formato desconhecido volta como está, sem adivinhar número', () => {
+    expect(vendasFaladas('muitos')).toBe('muitos vendidos')
   })
 })
 
@@ -128,6 +165,14 @@ describe('todos os canais (R5)', () => {
     expect(a.pinterest.descricao.length).toBeLessThanOrEqual(500)
     expect(a.pinterest.imagem).toBe(p.imagens[0])
     expect(a.pinterest.link).toBe(LINK)
+  })
+
+  it('a fala do roteiro é escrita para ser lida em voz alta', () => {
+    const cena = roteiroVideo(produto({ vendas: '1mil+' }))[2]
+    expect(cena.tela).toBe('1mil+ vendidos · loja Compras Friburgo')
+    expect(cena.fala).toBe('Mais de mil vendidos na loja Compras Friburgo.')
+    expect(roteiroVideo(produto({ vendas: '' }))[2].fala).toBe('Da loja Compras Friburgo.')
+    expect(roteiroVideo(produto({ loja: '' }))[2].fala).toBe('Mais de 100 mil vendidos.')
   })
 
   it('roteiro sem vendas nem loja pula a cena de prova social', () => {
