@@ -10,6 +10,7 @@ import { useRoute } from 'vue-router'
 
 import ProductCard from '../components/ProductCard.vue'
 import FotoAusente from '../components/FotoAusente.vue'
+import CanalTelegram from '../components/CanalTelegram.vue'
 import { SITE } from '../data/site.js'
 import { getCategoria } from '../data/categories.js'
 import {
@@ -131,6 +132,10 @@ watchEffect(() => {
             <p class="mt-2 text-center text-xs text-slate-500">
               Link de afiliado. Você paga o mesmo preço; nós recebemos comissão.
             </p>
+          </div>
+
+          <div class="mt-6">
+            <CanalTelegram texto="Receba achadinhos como este no Telegram" />
           </div>
         </div>
       </div>
